@@ -57,6 +57,10 @@ export default function Mercado() {
         atr_margem_pct: s.bdr_atr_margem_pct,
         atr_desde: s.bdr_atr_desde,
         atr_data_ref: s.bdr_data_ref,
+        // 18/11/2026: "Desconto" da linha do BDR = o do PRÓPRIO BDR (média de 6m em reais).
+        // Antes mostrava o da ação americana (caso AVGO34: ação "descontada", BDR acima da média).
+        dist_media_6m: s.bdr_b_dist_media ?? s.dist_media_6m,
+        _desc_acao: s.dist_media_6m,
         _bdr: true,
         _original: s.ticker,
       })
@@ -89,6 +93,16 @@ export default function Mercado() {
           return 0
         })
                 setSinais(filtrados)
+        // Scanner B do BDR (18/11/2026): média × mediana de 6m do PRÓPRIO BDR, no mesmo mapa do selo da B3
+        const nb = (v) => (v == null ? null : Number(v))
+        const bdrB = {}
+        filtrados.filter(x => x._bdr && x.bdr_b_desconto).forEach(x => {
+          bdrB[String(x.ticker || "").toUpperCase()] = {
+            desconto: x.bdr_b_desconto, dist_media: nb(x.bdr_b_dist_media), dist_mediana: nb(x.bdr_b_dist_mediana),
+            pico_pct: nb(x.bdr_b_pico_pct), alvo_b: nb(x.bdr_b_alvo), tamanho_b: x.bdr_b_tamanho, _bdr: true,
+          }
+        })
+        setScannerB(prev => ({ ...Object.fromEntries(Object.entries(prev).filter(([, v]) => !v?._bdr)), ...bdrB }))
         // Próximas datas-com dos sinais COMPRAR da B3 (22/10/2026) — carrega depois, não atrasa a tabela
         const compraB3 = [...new Set(filtrados.filter(x => x.sinal === "COMPRAR" && String(x.ticker || "").toUpperCase().endsWith(".SA")).map(x => x.ticker.toUpperCase()))].slice(0, 60)
         if (compraB3.length) {
@@ -111,7 +125,7 @@ export default function Mercado() {
               if (!p.data.sucesso) return
               const m = {}
               ;(p.data.sinais || []).forEach(x => { m[String(x.ticker || "").toUpperCase()] = x })
-              setScannerB(m)
+              setScannerB(prev => ({ ...Object.fromEntries(Object.entries(prev).filter(([, v]) => v?._bdr)), ...m }))   // 18/11: mantém os BDRs
             })
             .catch(e => console.warn("Scanner B indisponível:", e?.message))
         }
@@ -535,7 +549,7 @@ export default function Mercado() {
           <section className="fi-painel" style={{ padding: "18px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <h2 style={tituloPainel}>Desconto real ou falso</h2>
-              <span style={b.desconto === "FALSO" ? PILL_WARN : b.desconto === "REAL" ? PILL_OK : PILL_NEU}>
+              <span style={b.desconto === "FALSO" || (b._bdr && b.desconto === "SEM") ? PILL_WARN : b.desconto === "REAL" ? PILL_OK : PILL_NEU}>
                 {b.desconto === "FALSO" ? "Desconto falso" : b.desconto === "REAL" ? "Desconto real" : "Sem desconto"}
               </span>
             </div>
@@ -551,7 +565,7 @@ export default function Mercado() {
               <span style={{ flex: 1 }}>pela média</span><span style={{ flex: 1 }}>pela mediana</span><span style={{ flex: 1 }}>pico de 6m</span>
             </div>
             <div style={{ marginTop: "12px", fontSize: "12px", color: "var(--fi-texto-3)" }}>
-              Scanner B (teste): {b.tamanho_b === "NAO" ? "não operaria — sem espaço até o preço normal." : b.tamanho_b === "MEIA" ? "meia posição — pela mediana o desconto quase some." : "posição cheia — barato pela média e pela mediana."}
+              Scanner B (teste{b._bdr ? ", 6 meses do próprio BDR" : ""}): {b.tamanho_b === "NAO" ? "não operaria — sem espaço até o preço normal." : b._bdr && b.desconto === "SEM" ? "meia posição — o BDR não está abaixo da média de 6 meses." : b.tamanho_b === "MEIA" ? "meia posição — pela mediana o desconto quase some." : "posição cheia — barato pela média e pela mediana."}
             </div>
           </section>
         )}
@@ -782,6 +796,7 @@ export default function Mercado() {
                       <span style={{ display: "flex", flexDirection: "column" }}>
                         <span style={{ fontWeight: 600, color: desc == null ? "#5F7391" : desc <= -5 ? "#22D3A0" : desc < 0 ? "var(--fi-texto-3)" : "#FB6474" }}>{desc != null ? pctTxt(desc) : "—"}</span>
                         {b && b.desconto && b.desconto !== "SEM" && <span style={{ fontSize: "10px", fontWeight: 600, color: b.desconto === "FALSO" ? "#FBBF24" : "#22D3A0" }}>{b.desconto === "FALSO" ? "falso" : "real"}</span>}
+                        {b?._bdr && b.desconto === "SEM" && <span style={{ fontSize: "10px", fontWeight: 600, color: "#FBBF24" }}>sem desconto</span>}
                       </span>
                       <span style={{ color: esticado == null ? "#5F7391" : Math.abs(esticado) <= 2 ? "#22D3A0" : esticado <= 5 ? "#FBBF24" : "#FB6474" }}>{pctTxt(esticado)}</span>
                       <span style={{ color: volMi == null ? "#5F7391" : volMi >= 5 ? "#22D3A0" : volMi >= 2 ? "#FBBF24" : "#FB6474" }}>{volMi != null ? `${volMi.toFixed(1).replace(".", ",")}M` : "—"}</span>
