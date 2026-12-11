@@ -1,7 +1,7 @@
 // 11/12/2026 — Quadro "Como a carteira andou × Ibovespa" da aba Portfólio (protótipo aprovado pelo Felipe).
 // Recolhido; só busca os dados quando é aberto. Só mostra — a conta é do backend (/portfolio/evolucao).
 import { useState } from "react"
-import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine } from "recharts"
+import { ResponsiveContainer, LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, Legend } from "recharts"
 import api from "../services/api"
 
 const VERDE = "#22D3A0", VERMELHO = "#FB6474", CIANO = "#38BDF8"
@@ -65,7 +65,14 @@ export default function CarteiraIbov() {
     ? (p.pct < 0 ? "A carteira caiu menos que o Ibovespa" : "A carteira foi melhor que o Ibovespa")
     : (p.pct < 0 ? "A carteira caiu mais que o Ibovespa" : "A carteira foi pior que o Ibovespa")
   const ativos = [...(dados?.ativos || [])].sort((a, b) => (b[sel] ?? -999) - (a[sel] ?? -999))
-  const ultimoGraf = dados?.grafico?.[dados.grafico.length - 1]
+  // 11/12 (correção): o gráfico segue o botão e usa a MESMA conta do card (o último ponto = o card).
+  // "Hoje" = barras dos últimos pregões (a última barra = o card).
+  const curva = sel === "hoje" ? null : (dados?.curvas?.[sel] || [])
+  const ultimoGraf = curva?.[curva.length - 1]
+  const barras = [...(dados?.diario || [])].reverse().map(x => ({ dia: dataBR(x.data), carteira: x.pct, ibov: x.ibov_pct }))
+  const tituloGraf = sel === "hoje" ? `Dia a dia · últimos ${barras.length} pregões (%)`
+    : sel === "compra" ? "Desde a primeira compra · % sobre o que você pagou"
+    : `${PERIODOS.find(o => o.k === sel)?.rotulo} · % desde ${dataBR(curva?.[0]?.data)}`
 
   return (
     <section className="fi-painel" style={{ padding: "0", marginBottom: "18px", ...(aberto ? { borderColor: "rgba(56,189,248,0.45)", boxShadow: "0 0 26px rgba(56,189,248,0.12)" } : {}) }}>
@@ -140,40 +147,54 @@ export default function CarteiraIbov() {
 
               <div style={{ ...caixa, padding: "14px 16px" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "8px", fontSize: "12px", color: "var(--fi-texto-2)" }}>
-                  <span style={{ fontWeight: 600 }}>Últimos {Math.max(0, (dados.grafico?.length || 1) - 1)} pregões · base 100</span>
+                  <span style={{ fontWeight: 600 }}>{tituloGraf}</span>
                   {ultimoGraf && (
                     <span style={{ display: "flex", gap: "16px" }}>
-                      <span><span style={{ display: "inline-block", width: "18px", height: "3px", background: CIANO, verticalAlign: "middle", marginRight: "6px" }} />Carteira {num(ultimoGraf.carteira, 1)}</span>
-                      <span><span style={{ display: "inline-block", width: "18px", borderTop: "2px dashed #9DB0CB", verticalAlign: "middle", marginRight: "6px" }} />Ibovespa {num(ultimoGraf.ibov, 1)}</span>
+                      <span><span style={{ display: "inline-block", width: "18px", height: "3px", background: CIANO, verticalAlign: "middle", marginRight: "6px" }} />Carteira {pct(ultimoGraf.carteira)}</span>
+                      <span><span style={{ display: "inline-block", width: "18px", borderTop: "2px dashed #9DB0CB", verticalAlign: "middle", marginRight: "6px" }} />Ibovespa {pct(ultimoGraf.ibov)}</span>
                     </span>
                   )}
                 </div>
                 <div style={{ width: "100%", height: 230, marginTop: "8px" }}>
                   <ResponsiveContainer>
-                    <LineChart data={(dados.grafico || []).map(g => ({ ...g, dia: dataBR(g.data) }))} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
-                      <CartesianGrid stroke="#16253D" vertical={false} />
-                      <XAxis dataKey="dia" tick={{ fill: "#7E93B2", fontSize: 11 }} interval="preserveStartEnd" minTickGap={40} />
-                      <YAxis tick={{ fill: "#7E93B2", fontSize: 11 }} domain={["auto", "auto"]} />
-                      <ReferenceLine y={100} stroke="#1E3352" strokeDasharray="3 5" />
-                      <Tooltip contentStyle={{ background: "#0D1829", border: "1px solid #1E3352", borderRadius: 10, fontSize: 12 }}
-                        formatter={(v, n) => [num(v, 1), n === "carteira" ? "Carteira" : "Ibovespa"]} />
-                      <Line type="monotone" dataKey="ibov" stroke="#9DB0CB" strokeWidth={2} strokeDasharray="6 5" dot={false} />
-                      <Line type="monotone" dataKey="carteira" stroke={CIANO} strokeWidth={2.5} dot={false} />
-                    </LineChart>
+                    {sel === "hoje" ? (
+                      <BarChart data={barras} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
+                        <CartesianGrid stroke="#16253D" vertical={false} />
+                        <XAxis dataKey="dia" tick={{ fill: "#7E93B2", fontSize: 11 }} />
+                        <YAxis tick={{ fill: "#7E93B2", fontSize: 11 }} tickFormatter={v => `${num(v, 1)}%`} />
+                        <ReferenceLine y={0} stroke="#1E3352" />
+                        <Tooltip contentStyle={{ background: "#0D1829", border: "1px solid #1E3352", borderRadius: 10, fontSize: 12 }}
+                          formatter={(v, n) => [pct(v), n === "carteira" ? "Carteira" : "Ibovespa"]} />
+                        <Legend formatter={n => (n === "carteira" ? "Carteira" : "Ibovespa")} wrapperStyle={{ fontSize: 12 }} />
+                        <Bar dataKey="carteira" fill={CIANO} radius={[3, 3, 0, 0]} />
+                        <Bar dataKey="ibov" fill="#5F7391" radius={[3, 3, 0, 0]} />
+                      </BarChart>
+                    ) : (
+                      <LineChart data={(curva || []).map(g => ({ ...g, dia: dataBR(g.data) }))} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
+                        <CartesianGrid stroke="#16253D" vertical={false} />
+                        <XAxis dataKey="dia" tick={{ fill: "#7E93B2", fontSize: 11 }} interval="preserveStartEnd" minTickGap={40} />
+                        <YAxis tick={{ fill: "#7E93B2", fontSize: 11 }} domain={["auto", "auto"]} tickFormatter={v => `${num(v, 1)}%`} />
+                        <ReferenceLine y={0} stroke="#1E3352" strokeDasharray="3 5" />
+                        <Tooltip contentStyle={{ background: "#0D1829", border: "1px solid #1E3352", borderRadius: 10, fontSize: 12 }}
+                          formatter={(v, n, item) => [n === "carteira" ? `${pct(v)} (${reais(item?.payload?.reais)})` : pct(v), n === "carteira" ? "Carteira" : "Ibovespa"]} />
+                        <Line type="monotone" dataKey="ibov" stroke="#9DB0CB" strokeWidth={2} strokeDasharray="6 5" dot={false} />
+                        <Line type="monotone" dataKey="carteira" stroke={CIANO} strokeWidth={2.5} dot={false} />
+                      </LineChart>
+                    )}
                   </ResponsiveContainer>
                 </div>
               </div>
 
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(420px, 1fr))", gap: "14px" }}>
                 <div style={{ ...caixa, padding: "14px 6px 6px" }}>
-                  <div style={{ fontSize: "12px", fontWeight: 600, color: "var(--fi-texto-2)", padding: "0 12px 6px" }}>Dia a dia (últimos {dados.diario?.length || 0} pregões)</div>
+                  <div style={{ fontSize: "12px", fontWeight: 600, color: "var(--fi-texto-2)", padding: "0 12px 6px" }}>Dia a dia (últimos {Math.min(7, dados.diario?.length || 0)} pregões)</div>
                   <div style={{ overflowX: "auto" }}>
                     <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0 }}>
                       <thead><tr>
                         <th style={{ ...th, textAlign: "left" }}>Dia</th><th style={th}>Carteira R$</th><th style={th}>Carteira</th><th style={th}>Ibovespa</th><th style={th}>Diferença</th>
                       </tr></thead>
                       <tbody>
-                        {(dados.diario || []).map(x => {
+                        {(dados.diario || []).slice(0, 7).map(x => {
                           const dif = x.pct - x.ibov_pct
                           return (
                             <tr key={x.data}>
