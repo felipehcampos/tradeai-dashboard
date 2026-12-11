@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react"
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, ReferenceLine, Tooltip, BarChart, Bar, Cell } from "recharts"
 import api from "../services/api"
+import CarteiraIbov from "./CarteiraIbov"   // 11/12/2026: quadro carteira × Ibovespa (recolhido)
 
 const CORES = ["#38bdf8","#4ade80","#f59e0b","#f87171","#a78bfa","#34d399","#fb923c","#60a5fa","#e879f9","#facc15"]
 const API = import.meta.env.VITE_API_URL
@@ -1100,6 +1101,9 @@ export default function Portfolio() {
           </>
         )
       })()}
+
+      {/* ── CARTEIRA × IBOVESPA (11/12/2026, recolhido) ── */}
+      {posicoes.length > 0 && <CarteiraIbov />}
 
       {/* ── DISTRIBUIÇÃO ── */}
       {posicoes.length > 0 && (
