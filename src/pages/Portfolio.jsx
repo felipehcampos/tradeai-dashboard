@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react"
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, ReferenceLine, Tooltip, BarChart, Bar, Cell } from "recharts"
 import api from "../services/api"
-import CarteiraIbov from "./CarteiraIbov"   // 11/12/2026: quadro carteira × Ibovespa (recolhido)
+import CarteiraIbov from "./CarteiraIbov"
+import { useCelular, useBlocos, Segmento, ResumoCelular, DistribuicaoCelular, ListaPosicoesCelular, FolhaCelular } from "./PortfolioCelular"   // 15/12/2026: versão de celular   // 11/12/2026: quadro carteira × Ibovespa (recolhido)
 
 const CORES = ["#38bdf8","#4ade80","#f59e0b","#f87171","#a78bfa","#34d399","#fb923c","#60a5fa","#e879f9","#facc15"]
 const API = import.meta.env.VITE_API_URL
@@ -107,6 +108,13 @@ export default function Portfolio() {
   const [grafPos, setGrafPos] = useState({ ticker: null, velas: [], carregando: false, erro: null })
   const [grafTabela, setGrafTabela] = useState(false)   // 12/11: tabela diária dentro do gráfico ampliado
   const [grafAmp, setGrafAmp] = useState(null)   // 11/11: gráfico ampliado {ticker, pregoes, velas, carregando, erro}
+  // 15/12/2026: celular (tela < 700 px). O computador não muda.
+  const celular = useCelular()
+  const [blocos, alternarBloco] = useBlocos()
+  const [vistaCel, setVistaCel] = useState("resumo")
+  const [filtroCel, setFiltroCel] = useState("todas")
+  const [folhaAberta, setFolhaAberta] = useState(false)
+  const [abaFolha, setAbaFolha] = useState("resumo")
 
   const carregarAtr = async (lista) => {
     try {
@@ -798,7 +806,7 @@ export default function Portfolio() {
     )
   }
 
-  const PainelPosicao = ({ p }) => {
+  const PainelPosicao = ({ p, secao }) => {
     const info = infoPosicao(p), a = atrPos[String(p.id)], estaEditando = editando === p.id
     const h = Array.isArray(a?.atr_hist) ? a.atr_hist : [], d = direcaoAtr(a)
     const verdeAtr = a?.atr_cor === "VERDE", distAtr = a ? (verdeAtr ? a.atr_margem_pct : a.atr_falta_pct) : null
@@ -815,6 +823,7 @@ export default function Portfolio() {
     )
     return (
       <aside aria-label={`Posição ${p.ticker}`} style={{ display:"flex", flexDirection:"column", gap:"18px" }}>
+        {(!secao || secao === "resumo") && (
         <section className="fi-painel" style={{ padding:"18px", borderColor:"var(--fi-borda-forte)", boxShadow:"inset 0 0 40px rgba(56,189,248,0.05)" }}>
           <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:"10px" }}>
             <div>
@@ -877,8 +886,9 @@ export default function Portfolio() {
             <button type="button" onClick={() => setModalEncerrar(p)} style={{ ...fiBotao(), color:"#22D3A0", borderColor:"rgba(34,211,160,0.45)", background:"rgba(34,211,160,0.10)", fontWeight:600 }}>Encerrar</button>
             <button type="button" onClick={() => { if (window.confirm(`Remover ${p.ticker}?`)) remover(p) }} style={{ ...fiBotao(), color:"#FB6474", borderColor:"rgba(251,100,116,0.4)", background:"transparent" }}>Remover</button>
           </div>
-        </section>
+        </section>)}
 
+        {(!secao || secao === "grafico") && (
         <section className="fi-painel" style={{ padding:"18px" }}>
           <div style={{ display:"flex", justifyContent:"space-between", alignItems:"baseline", marginBottom:"10px", gap:"8px", flexWrap:"wrap" }}>
             <div style={{ display:"flex", alignItems:"center", gap:"10px" }}>
@@ -894,8 +904,9 @@ export default function Portfolio() {
             </div>
           </div>
           <GraficoVelas p={p} />
-        </section>
+        </section>)}
 
+        {(!secao || secao === "atr") && (
         <section className="fi-painel" style={{ padding:"18px" }}>
           <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px" }}>
             <h2 style={titulo}>ATR (21,3)</h2>
@@ -923,10 +934,10 @@ export default function Portfolio() {
                   ))}
                 </div>
               )}
-              <div style={{ fontSize:"10.5px", color:"#5F7391", marginTop:"10px" }}>+ margem acima da linha (alta) · − quanto falta para virar alta · margem abaixo de 2%: confira na XP</div>
+              <div style={{ fontSize:"10.5px", color:"#5F7391", marginTop:"10px" }}>+ margem acima da linha (alta) · − quanto falta para virar alta · margem abaixo de 2%: confira no gráfico</div>
             </>
           )}
-        </section>
+        </section>)}
       </aside>
     )
   }
@@ -1053,8 +1064,31 @@ export default function Portfolio() {
         )}
       </div>
 
+      {/* ── CELULAR (15/12/2026): abas Resumo · Posições · Histórico; blocos abrem/fecham ── */}
+      {celular && posicoes.length > 0 && (
+        <Segmento valor={vistaCel} onChange={v => { setVistaCel(v); setAbaAtiva(v === "historico" ? "historico" : "abertas") }}
+          opcoes={[{ id:"resumo", rotulo:"Resumo" }, { id:"posicoes", rotulo:`Posições ${posicoesFiltradas.length}` }, { id:"historico", rotulo:`Histórico ${historico.length}` }]} />
+      )}
+      {celular && vistaCel === "resumo" && posicoes.length > 0 && (
+        <>
+          <ResumoCelular fechados={blocos} alternar={alternarBloco}
+            irParaStop={() => { setVistaCel("posicoes"); setAbaAtiva("abertas"); setFiltroCel("stop") }}
+            d={{
+              total: resultadoGeral ? resultadoGeral.total : resultadoTotalBRL, realizado: lucroRealizadoBRL, aberto: lucroAbertoBRL,
+              proventos: resultadoGeral ? resultadoGeral.dividendos_fechados : null,
+              pctAberto: patrimonioInvestidoBRL > 0 ? lucroAbertoBRL / patrimonioInvestidoBRL * 100 : null,
+              investido: patrimonioInvestidoBRL, vale: patrimonioTotalBRL, acerto: taxaAcerto,
+              ganhos: vencedores.length, perdas: perdedores.length, porTrade: mediaRetorno, encerrados: historico.length,
+              tempoMedio: (() => { const t = historico.filter(h => h.dias != null && h.dias > 0); return t.length ? `${(t.reduce((a, h) => a + parseInt(h.dias), 0) / t.length).toFixed(0)} dias` : "—" })(),
+              movimentado: capitalMovimentadoBRL, noStop: posicoesNoStop, noAlvo: posicoesNoAlvo,
+            }} />
+          <CarteiraIbov />
+          <DistribuicaoCelular porSetor={dadosPorSetor} porAtivo={dadosPorAtivo} fechados={blocos} alternar={alternarBloco} />
+        </>
+      )}
+
       {/* ── RESUMO ── */}
-      {(() => {
+      {!celular && (() => {
         const tot = resultadoGeral ? resultadoGeral.total : resultadoTotalBRL
         const pctAberto = patrimonioInvestidoBRL > 0 ? lucroAbertoBRL / patrimonioInvestidoBRL * 100 : null
         const cards = [
@@ -1103,10 +1137,10 @@ export default function Portfolio() {
       })()}
 
       {/* ── CARTEIRA × IBOVESPA (11/12/2026, recolhido) ── */}
-      {posicoes.length > 0 && <CarteiraIbov />}
+      {!celular && posicoes.length > 0 && <CarteiraIbov />}
 
       {/* ── DISTRIBUIÇÃO ── */}
-      {posicoes.length > 0 && (
+      {!celular && posicoes.length > 0 && (
         <section className="fi-painel" style={{ padding:"18px", marginBottom:"18px" }}>
           <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"14px", flexWrap:"wrap", gap:"10px" }}>
             <h2 style={{ margin:0, fontSize:"13px", fontWeight:600, color:"var(--fi-texto-2)" }}>Distribuição do capital investido</h2>
@@ -1142,7 +1176,7 @@ export default function Portfolio() {
       )}
 
       {/* ── SUB-ABAS ── */}
-      <div role="tablist" style={{ display:"flex", gap:"8px", marginBottom:"16px", flexWrap:"wrap", alignItems:"center" }}>
+      <div role="tablist" style={{ display: celular ? "none" : "flex", gap:"8px", marginBottom:"16px", flexWrap:"wrap", alignItems:"center" }}>
         {[
           { id:"abertas", label:"Posições abertas", count: posicoesFiltradas.length },
           { id:"historico", label:"Histórico de trades", count: historico.length }
@@ -1191,6 +1225,25 @@ export default function Portfolio() {
             <div style={{ textAlign:"center", padding:"40px", color:"var(--fi-texto-4)" }}>Carregando portfólio…</div>
           ) : posicoesFiltradas.length === 0 ? (
             <div style={{ textAlign:"center", padding:"50px 20px", color:"var(--fi-texto-4)" }}>Nenhuma posição aberta.</div>
+          ) : celular ? (
+            vistaCel === "posicoes" ? (
+              <>
+                <button type="button" onClick={() => setMostrarForm(!mostrarForm)}
+                  style={{ ...fiBotao(), width:"100%", minHeight:"44px", marginBottom:"12px", ...(mostrarForm ? {} : { background:"rgba(34,211,160,0.12)", borderColor:"rgba(34,211,160,0.4)", color:"#22D3A0", fontWeight:600 }) }}>
+                  {mostrarForm ? "Cancelar" : "+ Adicionar posição"}
+                </button>
+                <ListaPosicoesCelular filtro={filtroCel} setFiltro={setFiltroCel}
+                  onAbrir={id => { setSelPos(id); setAbaFolha("resumo"); setFolhaAberta(true) }}
+                  itens={posicoesFiltradas.map(p => {
+                    const info = infoPosicao(p), de = String(p.data_entrada || p.data || "").slice(0, 10)
+                    return { id: p.id, tk: p.ticker.replace(".SA", ""), setor: p.setor || "—", dias: info.dias, piloto: de >= "2026-12-03",
+                      preco: p.preco_atual, entrada: p.preco_entrada, stop: info.stop, alvo: info.alvo, pl: info.pl, plPct: info.plPct,
+                      paraStop: info.paraStop, paraAlvo: info.paraAlvo, moeda: moeda(p.mercado),
+                      pertoStop: info.situacao.txt === "Perto do stop", abaixoStop: info.situacao.txt === "Abaixo do stop",
+                      provento: info.dv ? `data-com ${info.dv.dias_ate === 0 ? "hoje" : info.dv.dias_ate === 1 ? "amanhã" : fmtDia(info.dv.data_com)}` : null }
+                  })} />
+              </>
+            ) : null
           ) : (
             <div style={{ display:"flex", flexWrap:"wrap", gap:"18px", alignItems:"flex-start" }}>
               {/* Lista resumida */}
@@ -1637,6 +1690,12 @@ export default function Portfolio() {
             </>
           )}
         </>
+      )}
+      {/* ── CELULAR: detalhe da posição abre por cima (15/12/2026) ── */}
+      {celular && (
+        <FolhaCelular aberta={folhaAberta && !!posSelecionada} onFechar={() => setFolhaAberta(false)} aba={abaFolha} setAba={setAbaFolha}>
+          {posSelecionada && PainelPosicao({ p: posSelecionada, secao: abaFolha })}
+        </FolhaCelular>
       )}
     </div>
   )
