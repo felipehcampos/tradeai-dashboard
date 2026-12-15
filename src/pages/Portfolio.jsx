@@ -2,7 +2,7 @@ import { useState, useEffect } from "react"
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, ReferenceLine, Tooltip, BarChart, Bar, Cell } from "recharts"
 import api from "../services/api"
 import CarteiraIbov from "./CarteiraIbov"
-import { useCelular, useBlocos, Segmento, ResumoCelular, DistribuicaoCelular, ListaPosicoesCelular, FolhaCelular } from "./PortfolioCelular"   // 15/12/2026: versão de celular   // 11/12/2026: quadro carteira × Ibovespa (recolhido)
+import { useCelular, useBlocos, Segmento, ResumoCelular, DistribuicaoCelular, ListaPosicoesCelular, FolhaCelular, HistoricoCelular } from "./PortfolioCelular"   // 15/12/2026: versão de celular   // 11/12/2026: quadro carteira × Ibovespa (recolhido)
 
 const CORES = ["#38bdf8","#4ade80","#f59e0b","#f87171","#a78bfa","#34d399","#fb923c","#60a5fa","#e879f9","#facc15"]
 const API = import.meta.env.VITE_API_URL
@@ -115,6 +115,7 @@ export default function Portfolio() {
   const [filtroCel, setFiltroCel] = useState("todas")
   const [folhaAberta, setFolhaAberta] = useState(false)
   const [abaFolha, setAbaFolha] = useState("resumo")
+  const [histTabelaCel, setHistTabelaCel] = useState(false)   // celular: tabela completa do histórico (editar/apagar)
 
   const carregarAtr = async (lista) => {
     try {
@@ -1306,8 +1307,20 @@ export default function Portfolio() {
               <div style={{ fontSize:"40px", marginBottom:"12px" }}>📜</div>
               <div>Nenhuma operação encerrada</div>
             </div>
+          ) : celular && !histTabelaCel ? (
+            <HistoricoCelular onTabela={() => setHistTabelaCel(true)}
+              itens={historico.map(h => {
+                const dv = dividendosHist[String(h.id)]
+                return { id: h.id, tk: String(h.ticker || "").replace(".SA", ""), moeda: moeda(h.mercado), qtd: h.quantidade,
+                  entrada: h.preco_entrada, saida: h.preco_saida, pl: Number(h.pl) || 0, plPct: parseFloat(h.pl_pct) || 0,
+                  div: dv ? dv.total_liquido : 0, mfe: h.mfe_pct != null ? parseFloat(h.mfe_pct) : null, mae: h.mae_pct != null ? parseFloat(h.mae_pct) : null,
+                  dias: h.dias, data: h.data_saida, dataTxt: fmtData(h.data_saida) }
+              })} />
           ) : (
             <>
+              {celular && (
+                <button type="button" onClick={() => setHistTabelaCel(false)} style={{ ...fiBotao(), width:"100%", minHeight:"44px", marginBottom:"12px" }}>‹ Voltar aos cartões</button>
+              )}
               <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(200px, 1fr))", gap:"12px", marginBottom:"20px" }}>
                 {[
                   { label:"Total de Trades", valor: historico.length, cor:"#38bdf8" },

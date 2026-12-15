@@ -267,3 +267,65 @@ export function FolhaCelular({ aberta, onFechar, aba, setAba, children }) {
     </div>
   )
 }
+
+// 15/12/2026 — Histórico no celular: cartão por trade encerrado (editar/apagar ficam na tabela completa).
+// itens = [{id, tk, moeda, qtd, entrada, saida, pl, plPct, div, mfe, mae, dias, data, dataTxt}]
+export function HistoricoCelular({ itens, onTabela }) {
+  const [filtro, setFiltro] = useState("todos")
+  const ganhos = itens.filter(i => i.pl >= 0), perdas = itens.filter(i => i.pl < 0)
+  const soma = l => l.reduce((a, i) => a + (Number(i.pl) || 0), 0)
+  const lista = (filtro === "lucro" ? ganhos : filtro === "prejuizo" ? perdas : itens)
+    .slice().sort((a, b) => String(b.data || "").localeCompare(String(a.data || "")))
+  const opcoes = [["todos", `Todos ${itens.length}`], ["lucro", `Lucro ${ganhos.length}`], ["prejuizo", `Prejuízo ${perdas.length}`]]
+  return (
+    <>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0,1fr))", gap: "8px", marginBottom: "12px" }}>
+        {[["Realizado", soma(itens)], ["Ganhos", soma(ganhos)], ["Perdas", soma(perdas)]].map(([r, v]) => (
+          <div key={r} style={{ ...caixa, padding: "10px 12px" }}>
+            <div style={{ fontSize: "11px", color: "var(--fi-texto-3)" }}>{r}</div>
+            <div className="fi-titulo" style={{ fontSize: "15px", fontWeight: 600, color: cor(v) }}>{sinal(v)}{n2(Math.abs(v))}</div>
+          </div>
+        ))}
+      </div>
+      <div style={{ display: "flex", gap: "8px", marginBottom: "10px" }}>
+        {opcoes.map(([id, r]) => {
+          const on = filtro === id
+          return (
+            <button key={id} type="button" onClick={() => setFiltro(id)}
+              style={{ minHeight: "36px", padding: "0 14px", borderRadius: "999px", cursor: "pointer", fontWeight: 600, fontSize: "12px",
+                border: `1px solid ${on ? CIANO : "var(--fi-borda-forte)"}`, background: on ? CIANO : "transparent", color: on ? "#04070D" : "var(--fi-texto-2)" }}>{r}</button>
+          )
+        })}
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+        {lista.map(i => (
+          <div key={i.id} style={{ ...caixa, padding: "14px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: "10px" }}>
+              <div style={{ minWidth: 0 }}>
+                <div className="fi-titulo" style={{ fontSize: "17px", fontWeight: 600 }}>{i.tk}</div>
+                <div style={{ fontSize: "12px", color: "var(--fi-texto-3)", marginTop: "2px" }}>vendida {i.dataTxt} · {i.dias ?? "—"}d · {i.qtd} ações</div>
+              </div>
+              <div style={{ textAlign: "right", flex: "none" }}>
+                <div className="fi-titulo" style={{ fontSize: "16px", fontWeight: 600, color: cor(i.pl) }}>{sinal(i.pl)}{i.moeda} {n2(Math.abs(i.pl))}</div>
+                <div style={{ fontSize: "12px", color: cor(i.pl) }}>{sinal(i.plPct)}{n2(Math.abs(i.plPct))}%</div>
+              </div>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "6px", marginTop: "10px", fontSize: "11px", color: "var(--fi-texto-3)" }}>
+              <span>{i.moeda} {n2(i.entrada)} → {n2(i.saida)}</span>
+              <span>
+                {i.mfe != null && <span style={{ color: VERDE }}>melhor +{n2(i.mfe)}%</span>}
+                {i.mae != null && <span style={{ color: VERMELHO, marginLeft: "8px" }}>pior {n2(i.mae)}%</span>}
+              </span>
+            </div>
+            {i.div > 0 && <div style={{ marginTop: "6px", fontSize: "11px", color: AMARELO }}>proventos R$ {n2(i.div)} · com proventos {sinal(i.pl + i.div)}R$ {n2(Math.abs(i.pl + i.div))}</div>}
+          </div>
+        ))}
+      </div>
+      <button type="button" onClick={onTabela}
+        style={{ width: "100%", minHeight: "44px", marginTop: "12px", borderRadius: "14px", border: "1px solid var(--fi-borda-forte)", background: "var(--fi-painel-solido)",
+          color: "var(--fi-texto-2)", fontWeight: 600, fontSize: "13px", cursor: "pointer" }}>
+        Tabela completa (editar / apagar)
+      </button>
+    </>
+  )
+}
